@@ -439,7 +439,7 @@ type Stage = keyof Stages;
 /** Severity level of problems that can be registered in compilation session. */
 type Severity = "error" | "info" | "warning";
 
-type Problem = [
+export type Problem = [
   /** Problem severity. */
   severity: Severity,
   /** Diagnostic message. */
@@ -449,6 +449,38 @@ type Problem = [
   /** List of additional messages with their locations, if applicable. */
   diagnostics?: DiagnosticNote[],
 ];
+
+/** Counts of problems in a validation report, grouped by severity. */
+export interface ProblemCounts {
+  error: number;
+  warning: number;
+  info: number;
+}
+
+/** Deterministic result of the whole-grammar validation gate. */
+export interface ValidationReport {
+  /** True when the report contains no error-severity problems. */
+  valid: boolean;
+  /** Every problem found, ordered by source offset. */
+  problems: Problem[];
+  /** Stable FNV-1a digest of the problem list. */
+  digest: string;
+  /** Problem counts grouped by severity. */
+  counts: ProblemCounts;
+}
+
+/** Structural scanner and report helpers used by the validation gate. */
+export const validation: {
+  scanSource(text: string, source?: any): Problem[];
+  scanSources(sources: SourceText[]): Problem[];
+  countProblems(problems: Problem[]): ProblemCounts;
+  digestProblems(problems: Problem[]): string;
+  makeReport(problems: Problem[]): ValidationReport;
+  validateStructure(
+    grammar: GrammarInput,
+    grammarSource?: any
+  ): ValidationReport;
+};
 
 /** Thrown if the grammar contains a semantic error. */
 export class GrammarError extends globalThis.SyntaxError {
@@ -1563,6 +1595,22 @@ export function generate(
   grammar: GrammarInput,
   options: SourceBuildOptions<SourceOutputs>
 ): SourceNode | string;
+
+/**
+ * Run the whole-grammar validation gate.
+ *
+ * Unlike `generate`, this collects every structural defect in the source
+ * (unclosed/mismatched delimiters, unterminated strings or classes) and still
+ * runs the compiler checks for semantic errors.  Problems are ordered by
+ * source offset and the report digest is deterministic across runs.
+ *
+ * @param grammar String or array of `{ source, text }` grammar documents
+ * @param options Build options; `grammarSource` is used for string input
+ */
+export function validate(
+  grammar: GrammarInput,
+  options?: ParserBuildOptions & { grammarSource?: any }
+): ValidationReport;
 
 // Export all exported stuff under a global variable PEG in non-module environments
 export as namespace PEG;

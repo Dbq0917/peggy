@@ -30,6 +30,7 @@ const PROG_OPTIONS = [
   "sourceMap",
   "test",
   "testFile",
+  "validate",
   "verbose",
   "watch",
 ];
@@ -58,6 +59,7 @@ const PROG_OPTIONS = [
  * @property {string} [outputJS]
  * @property {boolean} [verbose]
  * @property {boolean} [watch]
+ * @property {boolean} [validate]
  */
 
 /*

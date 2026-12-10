@@ -434,6 +434,10 @@ Options:
                                    will read from stdin.
   --trace                          Enable tracing in generated parser (default:
                                    false)
+  --validate                       Run the whole-grammar validation gate and
+                                   list every problem with line and column (all
+                                   defects, not just the first), then exit
+                                   without generating a parser (default: false)
   -w,--watch                       Watch the input file for changes, generating
                                    the output once at the start, and again
                                    whenever the file changes.

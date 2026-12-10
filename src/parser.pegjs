@@ -308,38 +308,48 @@ PrefixedOperator
   / "!"
 
 SuffixedExpression
-  = expression:PrimaryExpression __ operator:SuffixedOperator {
-      return {
-        type: OPS_TO_SUFFIXED_TYPES[operator],
-        expression,
-        location: location(),
-      };
-    }
-  / RepeatedExpression
-  / PrimaryExpression
-
-SuffixedOperator
-  = "?"
-  / "*"
-  / "+"
-
-RepeatedExpression
-  = expression:PrimaryExpression __ "|" __ boundaries:Boundaries __ delimiter:("," __ @Expression __)? "|" {
-      const min = boundaries[0];
-      const max = boundaries[1];
+  // Parse the primary expression exactly once and let a single postfix group
+  // discriminate suffix operators, bounded repetitions and no-postfix.  The
+  // previous three alternatives each re-parsed the whole PrimaryExpression on
+  // backtracking, which made deeply nested groups grow roughly 3^depth.
+  = expression:PrimaryExpression postfix:Postfix? {
+      if (postfix === null) {
+        return expression;
+      }
+      if (postfix.kind === "suffix") {
+        return {
+          type: OPS_TO_SUFFIXED_TYPES[postfix.operator],
+          expression,
+          location: location(),
+        };
+      }
+      const min = postfix.boundaries[0];
+      const max = postfix.boundaries[1];
       if (max.type === "constant" && max.value === 0) {
         error("The maximum count of repetitions of the rule must be > 0", max.location);
       }
-
       return {
         type: "repeated",
         min,
         max,
         expression,
-        delimiter,
+        delimiter: postfix.delimiter,
         location: location(),
       };
     }
+
+Postfix
+  = __ operator:SuffixedOperator {
+      return { kind: "suffix", operator };
+    }
+  / __ "|" __ boundaries:Boundaries __ delimiter:("," __ @Expression __)? "|" {
+      return { kind: "repeated", boundaries, delimiter };
+    }
+
+SuffixedOperator
+  = "?"
+  / "*"
+  / "+"
 
 Boundaries
   = min:Boundary? __ ".." __ max:Boundary? {

@@ -191,6 +191,13 @@ class PeggyCLI extends Command {
         "Test the parser with the contents of the given file, outputting the result of running the parser instead of the parser itself. If the input to be tested is not parsed, the CLI will exit with code 2. A filename of '-' will read from stdin."
       ).conflicts("test"))
       .option("--trace", "Enable tracing in generated parser", false)
+      .option(
+        "--validate",
+        "Run the whole-grammar validation gate and list every problem with "
+          + "line and column (all defects, not just the first), then exit "
+          + "without generating a parser",
+        false
+      )
       .option("-w,--watch", "Watch the input file for changes, generating the output once at the start, and again whenever the file changes.")
       .addOption(
         // Not interesting yet.  If it becomes so, unhide the help.
@@ -511,6 +518,43 @@ return util.inspect(results, {
   }
 
   /**
+   * Run the whole-grammar validation gate.  Prints every collected problem
+   * with source excerpt and stable locations, and returns a process exit
+   * code: 0 when the gate reports no errors, 1 otherwise.
+   *
+   * @param {import("../lib/peg.js").SourceText[]} sources
+   * @returns {number}
+   */
+  runValidation(sources) {
+    const report = peggy.validate(sources, this.parserOptions);
+    if (report.valid) {
+      PeggyCLI.print(
+        this.std.out,
+        `Validation passed: ${sources.length} source(s), `
+          + `${report.counts.error} error(s), digest ${report.digest}.`
+      );
+      return 0;
+    }
+
+    const first = report.problems[0];
+    const aggregate = new GrammarError(
+      first ? first[1] : "Grammar validation failed",
+      first ? first[2] : undefined,
+      first && first[3] ? first[3] : []
+    );
+    // GrammarError.format renders every problem tuple, so the gate lists the
+    // complete set instead of only the first failure.
+    aggregate.problems = report.problems;
+    PeggyCLI.print(this.std.err, aggregate.format(sources));
+    PeggyCLI.print(
+      this.std.err,
+      `Validation failed: ${report.counts.error} error(s) across `
+        + `${report.problems.length} problem(s); conclusion digest ${report.digest}.`
+    );
+    return 1;
+  }
+
+  /**
    * Process the command line once.
    *
    * @returns {Promise<number>}
@@ -568,6 +612,10 @@ return util.inspect(results, {
           PeggyCLI.print(this.std.err, `WARN(${pass}): ${msg}`);
         }
       };
+
+      if (this.progOptions.validate) {
+        return this.runValidation(sources);
+      }
 
       // Multi-output mode: compile each grammar separately
       if (this.progOptions.outputDir) {
